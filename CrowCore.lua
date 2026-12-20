@@ -37,10 +37,19 @@ local THEME_KEYS = {
 	"Background", "Topbar", "Sidebar", "Element", "ElementHover",
 	"Accent", "Text", "SubText", "Stroke", "Error",
 }
-local DEFAULT_THEME = "Ocean Blue"
+local DEFAULT_THEME = "Midnight Black"
 
-Crow.ThemeOrder = { "Ocean Blue", "Crimson Fire", "Oak Brown", "Orange Sun" }
+Crow.ThemeOrder = { "Midnight Black", "Ocean Blue", "Crimson Fire", "Oak Brown", "Orange Sun" }
 Crow.Themes = {
+	["Midnight Black"] = {
+		Background = Color3.fromRGB(4, 4, 6), Topbar = Color3.fromRGB(9, 9, 12),
+		Sidebar = Color3.fromRGB(6, 6, 9), Element = Color3.fromRGB(16, 16, 21),
+		ElementHover = Color3.fromRGB(27, 27, 34), Accent = Color3.fromRGB(150, 155, 185),
+		Text = Color3.fromRGB(246, 246, 250), SubText = Color3.fromRGB(125, 125, 140),
+		Stroke = Color3.fromRGB(36, 36, 46), Error = Color3.fromRGB(235, 80, 80),
+		Preview = { Color3.fromRGB(0, 0, 0), Color3.fromRGB(70, 70, 86) },
+		Dots = true,
+	},
 	["Ocean Blue"] = {
 		Background = Color3.fromRGB(10, 18, 28), Topbar = Color3.fromRGB(14, 26, 40),
 		Sidebar = Color3.fromRGB(12, 22, 34), Element = Color3.fromRGB(20, 36, 54),
@@ -76,7 +85,7 @@ Crow.Themes = {
 }
 
 local function copyTheme(src)
-	local t = { Preview = src.Preview }
+	local t = { Preview = src.Preview, Dots = src.Dots == true }
 	for _, key in ipairs(THEME_KEYS) do t[key] = src[key] end
 	return t
 end
@@ -90,6 +99,7 @@ local function resolveTheme(t)
 			if typeof(t[key]) == "Color3" then base[key] = t[key] end
 		end
 		if t.Preview then base.Preview = t.Preview end
+		base.Dots = t.Dots == true
 		return base, "Custom"
 	end
 	return copyTheme(Crow.Themes[DEFAULT_THEME]), DEFAULT_THEME
@@ -455,6 +465,40 @@ function Crow:CreateWindow(settings)
 	corner(main, 12)
 	stroke(main, T.Stroke, 0.2)
 
+	-- animated white dots behind the content (shown by themes with Dots = true)
+	local dotLayer = create("CanvasGroup", {
+		Name = "Dots", Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1,
+		GroupTransparency = T.Dots and 0 or 1, Parent = main,
+	})
+	local DOT_COUNT = settings.DotCount or 44
+	local rng = Random.new()
+	for _ = 1, DOT_COUNT do
+		local size = rng:NextInteger(2, 4)
+		local x = rng:NextNumber()
+		local dot = create("Frame", {
+			Size = UDim2.fromOffset(size, size), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0,
+			BackgroundTransparency = rng:NextNumber(0.45, 0.85), Position = UDim2.new(x, 0, rng:NextNumber(), 0),
+			Parent = dotLayer,
+		})
+		corner(dot, 2)
+		TweenService:Create(dot, TweenInfo.new(rng:NextNumber(1.2, 3.2), Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true,
+			rng:NextNumber(0, 2)), { BackgroundTransparency = rng:NextNumber(0.05, 0.25) }):Play()
+		task.spawn(function()
+			local startY = dot.Position.Y.Scale
+			local speed = rng:NextNumber(0.018, 0.05) -- fraction of the window height per second
+			local drift = rng:NextNumber(-0.04, 0.04)
+			local first = true
+			while not destroyed and dot.Parent do
+				local from = first and startY or 1.04
+				first = false
+				local dur = (from + 0.04) / speed
+				dot.Position = UDim2.new(x, 0, from, 0)
+				tween(dot, { Position = UDim2.new(math.clamp(x + drift, 0, 1), 0, -0.04, 0) }, dur, Enum.EasingStyle.Linear)
+				task.wait(dur)
+			end
+		end)
+	end
+
 	local topbar = create("Frame", {
 		Size = UDim2.new(1, 0, 0, TOP), BackgroundColor3 = T.Topbar, BorderSizePixel = 0, Parent = main,
 	})
@@ -646,6 +690,8 @@ function Crow:CreateWindow(settings)
 		for _, key in ipairs(THEME_KEYS) do map[colorKey(T[key])] = target[key] end
 		for _, key in ipairs(THEME_KEYS) do T[key] = target[key] end
 		T.Preview = target.Preview
+		T.Dots = target.Dots == true
+		tween(dotLayer, { GroupTransparency = T.Dots and 0 or 1 }, 0.6, Enum.EasingStyle.Sine)
 		Window.ThemeName = name
 		recolor(map)
 		refreshCards()
