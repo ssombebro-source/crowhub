@@ -19,6 +19,9 @@ local UserInputService = game:GetService("UserInputService")
 local HttpService = game:GetService("HttpService")
 local TextService = game:GetService("TextService")
 
+-- Roblox image id of the Crow Hub logo (override per window with Logo = <id> in CreateWindow)
+local DEFAULT_LOGO = 137752722964814
+
 local Crow = { Version = "0.3.0", Flags = {}, _elements = {} }
 
 local hasFS = type(writefile) == "function" and type(readfile) == "function"
@@ -507,8 +510,30 @@ function Crow:CreateWindow(settings)
 		BackgroundColor3 = T.Accent, BorderSizePixel = 0, Parent = topbar,
 	})
 	corner(dot, 5)
+	local logoId = settings.Logo == nil and DEFAULT_LOGO or settings.Logo
+	local logoImage = function(id) return type(id) == "number" and ("rbxassetid://" .. id) or tostring(id) end
+	if logoId then
+		local titleLogo = create("ImageLabel", {
+			AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Size = UDim2.fromOffset(26, 26),
+			BackgroundTransparency = 1, Image = logoImage(logoId), ScaleType = Enum.ScaleType.Fit, ImageTransparency = 1,
+			Parent = topbar,
+		})
+		task.spawn(function()
+			local waited = 0
+			while not titleLogo.IsLoaded and waited < 5 and not destroyed do
+				task.wait(0.1)
+				waited = waited + 0.1
+			end
+			if titleLogo.IsLoaded and not destroyed then
+				dot.Visible = false
+				tween(titleLogo, { ImageTransparency = 0 }, 0.4)
+			else
+				titleLogo:Destroy()
+			end
+		end)
+	end
 	create("TextLabel", {
-		Position = UDim2.new(0, 34, 0, 0), Size = UDim2.new(1, -120, 1, 0), BackgroundTransparency = 1,
+		Position = UDim2.new(0, 42, 0, 0), Size = UDim2.new(1, -128, 1, 0), BackgroundTransparency = 1,
 		Font = Enum.Font.GothamBold, TextSize = 17, TextColor3 = T.Text,
 		TextXAlignment = Enum.TextXAlignment.Left, Text = settings.Name or "Crow Hub", Parent = topbar,
 	})
@@ -987,10 +1012,30 @@ function Crow:CreateWindow(settings)
 		local pulse = TweenInfo.new(2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, -1, false, 0.5)
 		TweenService:Create(ring, pulse, { Size = UDim2.new(1.7, 0, 1.7, 0) }):Play()
 		TweenService:Create(ringStroke, pulse, { Transparency = 1 }):Play()
-		create("TextLabel", {
+		local launcherText = create("TextLabel", {
 			Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, Font = Enum.Font.GothamBlack, TextSize = 18,
 			TextColor3 = T.Accent, Text = "CH", ZIndex = 51, Parent = launcher,
 		})
+		if logoId then
+			local launcherLogo = create("ImageLabel", {
+				AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0), Size = UDim2.new(0.7, 0, 0.7, 0),
+				BackgroundTransparency = 1, Image = logoImage(logoId), ScaleType = Enum.ScaleType.Fit,
+				ImageTransparency = 1, ZIndex = 52, Parent = launcher,
+			})
+			task.spawn(function()
+				local waited = 0
+				while not launcherLogo.IsLoaded and waited < 5 and not destroyed do
+					task.wait(0.1)
+					waited = waited + 0.1
+				end
+				if launcherLogo.IsLoaded and not destroyed then
+					launcherText.Visible = false
+					tween(launcherLogo, { ImageTransparency = 0 }, 0.4)
+				else
+					launcherLogo:Destroy()
+				end
+			end)
+		end
 
 		local dragging, moved, dragStart, startPos = false, false, nil, nil
 		launcher.MouseEnter:Connect(function()
