@@ -1,65 +1,102 @@
---[[
-	Crow Hub core (Luau, Roblox executor environment)
-	Window, tabs, notifications, themes, config saving, key system and the element registry.
-	Elements (Toggle, Slider, ...) are separate scripts: Element_<Name>.lua. Each one is installed with
-		loadstring(game:HttpGet(url))()(Crow)
-	CrowLoader.lua does the fetching for you.
-	Not compiled or run by the author of this file. Test it in your executor first.
-]]
 --!nocheck
+--[[
+	Crow Hub core v0.3 (Luau, Roblox executor environment)
+
+	What lives in this file:
+	  * intro splash, window, top tab bar with sliding indicator, launcher button
+	  * styles (Ocean Blue, Crimson Fire, Oak Brown, Orange Sun) with animated live switching
+	  * the default "Style" tab, notifications, config saving, key system
+	  * the element registry. Controls (Toggle, Slider, ...) are separate files: Element_<Name>.lua
+
+	Edit this file to change how the window looks or behaves.
+	Edit Element_<Name>.lua to change how one control looks or behaves.
+	Not compiled or run by its author. Test it in your executor first.
+]]
 
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local HttpService = game:GetService("HttpService")
+local TextService = game:GetService("TextService")
 
-local Crow = { Version = "0.2.0", Flags = {}, _elements = {} }
+local Crow = { Version = "0.3.0", Flags = {}, _elements = {} }
 
 local hasFS = type(writefile) == "function" and type(readfile) == "function"
 	and type(isfile) == "function" and type(isfolder) == "function" and type(makefolder) == "function"
 
----------------------------------------------------------------------------
--- Themes
----------------------------------------------------------------------------
 function Crow:RegisterElement(name, builder)
 	assert(type(name) == "string" and type(builder) == "function", "RegisterElement(name, builder)")
 	Crow._elements[name] = builder
 end
 
+---------------------------------------------------------------------------
+-- Styles. Every color inside a style must be different from the others in
+-- the same style, because live switching recolors by matching colors.
+---------------------------------------------------------------------------
+local THEME_KEYS = {
+	"Background", "Topbar", "Sidebar", "Element", "ElementHover",
+	"Accent", "Text", "SubText", "Stroke", "Error",
+}
+local DEFAULT_THEME = "Ocean Blue"
+
+Crow.ThemeOrder = { "Ocean Blue", "Crimson Fire", "Oak Brown", "Orange Sun" }
 Crow.Themes = {
-	Dark = {
-		Background = Color3.fromRGB(18, 18, 24), Topbar = Color3.fromRGB(24, 24, 32),
-		Sidebar = Color3.fromRGB(21, 21, 28), Element = Color3.fromRGB(30, 30, 40),
-		ElementHover = Color3.fromRGB(39, 39, 52), Accent = Color3.fromRGB(140, 95, 255),
-		Text = Color3.fromRGB(240, 240, 245), SubText = Color3.fromRGB(150, 150, 168),
-		Stroke = Color3.fromRGB(52, 52, 68), Error = Color3.fromRGB(235, 80, 80),
+	["Ocean Blue"] = {
+		Background = Color3.fromRGB(10, 18, 28), Topbar = Color3.fromRGB(14, 26, 40),
+		Sidebar = Color3.fromRGB(12, 22, 34), Element = Color3.fromRGB(20, 36, 54),
+		ElementHover = Color3.fromRGB(28, 50, 74), Accent = Color3.fromRGB(45, 170, 255),
+		Text = Color3.fromRGB(232, 244, 255), SubText = Color3.fromRGB(130, 160, 190),
+		Stroke = Color3.fromRGB(38, 64, 92), Error = Color3.fromRGB(235, 80, 80),
+		Preview = { Color3.fromRGB(20, 80, 200), Color3.fromRGB(60, 220, 255) },
 	},
-	Ocean = {
-		Background = Color3.fromRGB(14, 22, 30), Topbar = Color3.fromRGB(18, 29, 40),
-		Sidebar = Color3.fromRGB(16, 26, 36), Element = Color3.fromRGB(24, 38, 52),
-		ElementHover = Color3.fromRGB(32, 50, 68), Accent = Color3.fromRGB(60, 170, 255),
-		Text = Color3.fromRGB(235, 245, 255), SubText = Color3.fromRGB(140, 165, 190),
-		Stroke = Color3.fromRGB(44, 68, 92), Error = Color3.fromRGB(235, 80, 80),
+	["Crimson Fire"] = {
+		Background = Color3.fromRGB(22, 10, 12), Topbar = Color3.fromRGB(32, 14, 18),
+		Sidebar = Color3.fromRGB(27, 12, 15), Element = Color3.fromRGB(42, 20, 24),
+		ElementHover = Color3.fromRGB(58, 28, 34), Accent = Color3.fromRGB(235, 50, 60),
+		Text = Color3.fromRGB(255, 238, 236), SubText = Color3.fromRGB(185, 140, 140),
+		Stroke = Color3.fromRGB(84, 38, 44), Error = Color3.fromRGB(255, 160, 60),
+		Preview = { Color3.fromRGB(120, 10, 25), Color3.fromRGB(255, 90, 40) },
 	},
-	Rose = {
-		Background = Color3.fromRGB(26, 16, 20), Topbar = Color3.fromRGB(34, 20, 26),
-		Sidebar = Color3.fromRGB(30, 18, 23), Element = Color3.fromRGB(44, 27, 34),
-		ElementHover = Color3.fromRGB(58, 35, 44), Accent = Color3.fromRGB(255, 90, 130),
-		Text = Color3.fromRGB(255, 240, 244), SubText = Color3.fromRGB(190, 150, 160),
-		Stroke = Color3.fromRGB(80, 48, 58), Error = Color3.fromRGB(255, 120, 90),
+	["Oak Brown"] = {
+		Background = Color3.fromRGB(24, 18, 13), Topbar = Color3.fromRGB(33, 25, 18),
+		Sidebar = Color3.fromRGB(28, 21, 15), Element = Color3.fromRGB(44, 34, 25),
+		ElementHover = Color3.fromRGB(58, 45, 33), Accent = Color3.fromRGB(196, 140, 80),
+		Text = Color3.fromRGB(250, 242, 230), SubText = Color3.fromRGB(170, 150, 125),
+		Stroke = Color3.fromRGB(82, 64, 46), Error = Color3.fromRGB(225, 95, 70),
+		Preview = { Color3.fromRGB(90, 55, 28), Color3.fromRGB(205, 150, 90) },
+	},
+	["Orange Sun"] = {
+		Background = Color3.fromRGB(26, 17, 8), Topbar = Color3.fromRGB(36, 23, 10),
+		Sidebar = Color3.fromRGB(31, 20, 9), Element = Color3.fromRGB(48, 32, 16),
+		ElementHover = Color3.fromRGB(64, 43, 20), Accent = Color3.fromRGB(255, 160, 30),
+		Text = Color3.fromRGB(255, 244, 225), SubText = Color3.fromRGB(195, 160, 115),
+		Stroke = Color3.fromRGB(92, 62, 28), Error = Color3.fromRGB(240, 80, 60),
+		Preview = { Color3.fromRGB(255, 110, 20), Color3.fromRGB(255, 210, 70) },
 	},
 }
 
+local function copyTheme(src)
+	local t = { Preview = src.Preview }
+	for _, key in ipairs(THEME_KEYS) do t[key] = src[key] end
+	return t
+end
+
 local function resolveTheme(t)
-	if type(t) == "string" then
-		return Crow.Themes[t] or Crow.Themes.Dark
+	if type(t) == "string" and Crow.Themes[t] then
+		return copyTheme(Crow.Themes[t]), t
 	elseif type(t) == "table" then
-		local merged = {}
-		for k, v in pairs(Crow.Themes.Dark) do merged[k] = v end
-		for k, v in pairs(t) do merged[k] = v end
-		return merged
+		local base = copyTheme(Crow.Themes[DEFAULT_THEME])
+		for _, key in ipairs(THEME_KEYS) do
+			if typeof(t[key]) == "Color3" then base[key] = t[key] end
+		end
+		if t.Preview then base.Preview = t.Preview end
+		return base, "Custom"
 	end
-	return Crow.Themes.Dark
+	return copyTheme(Crow.Themes[DEFAULT_THEME]), DEFAULT_THEME
+end
+
+local function colorKey(c)
+	return string.format("%d,%d,%d", math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5))
 end
 
 ---------------------------------------------------------------------------
@@ -117,13 +154,37 @@ local function isMove(input)
 		or input.UserInputType == Enum.UserInputType.Touch
 end
 
+local function indexOf(list, value)
+	for i, v in ipairs(list) do
+		if v == value then return i end
+	end
+	return nil
+end
+
+local PROPS_FRAME = { "BackgroundColor3" }
+local PROPS_TEXT = { "BackgroundColor3", "TextColor3" }
+local PROPS_TEXTBOX = { "BackgroundColor3", "TextColor3", "PlaceholderColor3" }
+local PROPS_IMAGE = { "BackgroundColor3", "ImageColor3" }
+local PROPS_SCROLL = { "BackgroundColor3", "ScrollBarImageColor3" }
+local PROPS_STROKE = { "Color" }
+
+local function colorProps(inst)
+	if inst:IsA("UIStroke") then return PROPS_STROKE end
+	if not inst:IsA("GuiObject") then return nil end
+	if inst:IsA("TextBox") then return PROPS_TEXTBOX end
+	if inst:IsA("TextLabel") or inst:IsA("TextButton") then return PROPS_TEXT end
+	if inst:IsA("ImageLabel") or inst:IsA("ImageButton") then return PROPS_IMAGE end
+	if inst:IsA("ScrollingFrame") then return PROPS_SCROLL end
+	return PROPS_FRAME
+end
+
 ---------------------------------------------------------------------------
 -- Window
 ---------------------------------------------------------------------------
 function Crow:CreateWindow(settings)
 	settings = settings or {}
-	local T = resolveTheme(settings.Theme)
-	local Window = { Tabs = {}, Flags = {}, Visible = true, ActiveTab = nil }
+	local T, themeName = resolveTheme(settings.Theme)
+	local Window = { Flags = {}, Visible = true, ActiveTab = nil, ThemeName = themeName }
 	Crow.Flags = Window.Flags
 	local connections = {}
 	local destroyed = false
@@ -160,10 +221,8 @@ function Crow:CreateWindow(settings)
 
 	function Window:LoadConfiguration()
 		if cfgPath then
-			local exists = false
-			local okE, r = pcall(isfile, cfgPath)
-			exists = okE and r
-			if exists then
+			local okE, exists = pcall(isfile, cfgPath)
+			if okE and exists then
 				local ok, data = pcall(function() return HttpService:JSONDecode(readfile(cfgPath)) end)
 				if ok and type(data) == "table" then
 					loading = true
@@ -210,6 +269,42 @@ function Crow:CreateWindow(settings)
 		for _, c in ipairs(connections) do c:Disconnect() end
 		table.clear(connections)
 		gui:Destroy()
+	end
+
+	-- intro splash: black text fading in on a light backdrop, then out -----
+	do
+		local intro = settings.Intro
+		if intro == nil or intro == true then intro = {} end
+		if type(intro) == "table" and intro.Enabled ~= false then
+			local splash = create("Frame", {
+				Name = "Splash", Size = UDim2.new(1, 0, 1, 0), ZIndex = 100, BorderSizePixel = 0,
+				BackgroundColor3 = intro.Background or Color3.fromRGB(244, 244, 247),
+				BackgroundTransparency = 1, Parent = gui,
+			})
+			local text = create("TextLabel", {
+				AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0),
+				Size = UDim2.new(1, 0, 0, 80), BackgroundTransparency = 1, ZIndex = 101,
+				Font = Enum.Font.GothamBlack, TextSize = 54, TextColor3 = intro.TextColor or Color3.new(0, 0, 0),
+				TextTransparency = 1, Text = intro.Text or "Crow Hub", Parent = splash,
+			})
+			local line = create("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 44),
+				Size = UDim2.fromOffset(0, 3), BackgroundColor3 = intro.TextColor or Color3.new(0, 0, 0),
+				BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 101, Parent = splash,
+			})
+			corner(line, 2)
+			tween(splash, { BackgroundTransparency = 0 }, 0.5, Enum.EasingStyle.Sine)
+			task.wait(0.4)
+			tween(text, { TextTransparency = 0 }, 0.8, Enum.EasingStyle.Sine)
+			tween(line, { Size = UDim2.fromOffset(190, 3), BackgroundTransparency = 0 }, 0.9)
+			task.wait(0.8 + (intro.Hold or 1.1))
+			tween(text, { TextTransparency = 1 }, 0.5, Enum.EasingStyle.Sine)
+			tween(line, { BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 3) }, 0.5)
+			task.wait(0.55)
+			tween(splash, { BackgroundTransparency = 1 }, 0.5, Enum.EasingStyle.Sine)
+			task.wait(0.5)
+			splash:Destroy()
+		end
 	end
 
 	-- notifications ------------------------------------------------------
@@ -347,40 +442,57 @@ function Crow:CreateWindow(settings)
 
 	-- main window --------------------------------------------------------
 	local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
-	local W = math.max(360, math.min(settings.Width or 580, vp.X - 20))
-	local H = math.max(240, math.min(settings.Height or 370, vp.Y - 20))
-	local TOP = 40
-	local SIDE = 140
+	local W = math.max(380, math.min(settings.Width or 600, vp.X - 20))
+	local H = math.max(260, math.min(settings.Height or 400, vp.Y - 20))
+	local TOP, BAR = 44, 38
+	local HEAD = TOP + BAR
 
 	local main = create("CanvasGroup", {
 		Name = "Main", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0),
 		Size = UDim2.fromOffset(W * 0.92, H * 0.92), BackgroundColor3 = T.Background,
 		GroupTransparency = 1, Parent = gui,
 	})
-	corner(main, 10)
+	corner(main, 12)
 	stroke(main, T.Stroke, 0.2)
 
 	local topbar = create("Frame", {
 		Size = UDim2.new(1, 0, 0, TOP), BackgroundColor3 = T.Topbar, BorderSizePixel = 0, Parent = main,
 	})
+	local dot = create("Frame", {
+		AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 16, 0.5, 0), Size = UDim2.fromOffset(10, 10),
+		BackgroundColor3 = T.Accent, BorderSizePixel = 0, Parent = topbar,
+	})
+	corner(dot, 5)
 	create("TextLabel", {
-		Position = UDim2.new(0, 14, 0, 0), Size = UDim2.new(1, -100, 1, 0), BackgroundTransparency = 1,
-		Font = Enum.Font.GothamBold, TextSize = 16, TextColor3 = T.Text,
+		Position = UDim2.new(0, 34, 0, 0), Size = UDim2.new(1, -120, 1, 0), BackgroundTransparency = 1,
+		Font = Enum.Font.GothamBold, TextSize = 17, TextColor3 = T.Text,
 		TextXAlignment = Enum.TextXAlignment.Left, Text = settings.Name or "Crow Hub", Parent = topbar,
 	})
-	local accentLine = create("Frame", {
-		AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, 0), Size = UDim2.new(1, 0, 0, 1),
-		BackgroundColor3 = T.Accent, BackgroundTransparency = 0.6, BorderSizePixel = 0, Parent = topbar,
+	-- gentle pulse on the accent dot
+	TweenService:Create(dot, TweenInfo.new(1.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+		{ BackgroundTransparency = 0.55 }):Play()
+
+	local shimmer = create("Frame", {
+		AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, 0), Size = UDim2.new(1, 0, 0, 2),
+		BackgroundColor3 = T.Accent, BorderSizePixel = 0, Parent = topbar,
 	})
+	local shimmerGradient = create("UIGradient", {
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(1, 1),
+		}),
+		Offset = Vector2.new(-1, 0), Parent = shimmer,
+	})
+	TweenService:Create(shimmerGradient, TweenInfo.new(2.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, false, 0.4),
+		{ Offset = Vector2.new(1, 0) }):Play()
 
 	local function topButton(text, xOffset)
 		local b = create("TextButton", {
 			AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, xOffset, 0.5, 0),
-			Size = UDim2.fromOffset(26, 26), BackgroundColor3 = T.Element, BackgroundTransparency = 1,
+			Size = UDim2.fromOffset(28, 28), BackgroundColor3 = T.Element, BackgroundTransparency = 1,
 			Font = Enum.Font.GothamBold, TextSize = 16, TextColor3 = T.SubText, Text = text,
 			AutoButtonColor = false, Parent = topbar,
 		})
-		corner(b, 6)
+		corner(b, 7)
 		b.MouseEnter:Connect(function()
 			tween(b, { BackgroundTransparency = 0, TextColor3 = T.Text }, 0.15)
 		end)
@@ -390,7 +502,7 @@ function Crow:CreateWindow(settings)
 		return b
 	end
 	local closeBtn = topButton("×", -10)
-	local minBtn = topButton("–", -42)
+	local minBtn = topButton("–", -44)
 
 	-- dragging the window by the topbar
 	do
@@ -414,39 +526,48 @@ function Crow:CreateWindow(settings)
 		end)
 	end
 
-	local body = create("Frame", {
-		Position = UDim2.new(0, 0, 0, TOP), Size = UDim2.new(1, 0, 1, -TOP),
-		BackgroundTransparency = 1, Parent = main,
+	-- top tab bar ---------------------------------------------------------
+	local TAB_PAD, TAB_GAP = 10, 4
+	local tabBar = create("Frame", {
+		Position = UDim2.new(0, 0, 0, TOP), Size = UDim2.new(1, 0, 0, BAR),
+		BackgroundColor3 = T.Sidebar, BorderSizePixel = 0, Parent = main,
 	})
-	local sidebar = create("Frame", {
-		Size = UDim2.new(0, SIDE, 1, 0), BackgroundColor3 = T.Sidebar, BorderSizePixel = 0, Parent = body,
+	create("Frame", {
+		AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, 0), Size = UDim2.new(1, 0, 0, 1),
+		BackgroundColor3 = T.Stroke, BorderSizePixel = 0, Parent = tabBar,
 	})
-	local tabList = create("ScrollingFrame", {
-		Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, BorderSizePixel = 0,
-		ScrollBarThickness = 0, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		Parent = sidebar,
+	local scroller = create("ScrollingFrame", {
+		Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 0,
+		ScrollingDirection = Enum.ScrollingDirection.X, CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.X, Parent = tabBar,
 	})
-	create("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder, Parent = tabList })
-	create("UIPadding", {
-		PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8),
-		PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), Parent = tabList,
+	local row = create("Frame", {
+		Position = UDim2.new(0, TAB_PAD, 0, 0), Size = UDim2.new(0, 0, 1, 0), AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundTransparency = 1, Parent = scroller,
 	})
+	create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, TAB_GAP),
+		VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder, Parent = row,
+	})
+	local indicator = create("Frame", {
+		Position = UDim2.new(0, TAB_PAD, 1, -3), Size = UDim2.new(0, 0, 0, 3), BackgroundColor3 = T.Accent,
+		BorderSizePixel = 0, Parent = scroller,
+	})
+	corner(indicator, 2)
+
 	local content = create("Frame", {
-		Position = UDim2.new(0, SIDE, 0, 0), Size = UDim2.new(1, -SIDE, 1, 0),
-		BackgroundTransparency = 1, ClipsDescendants = true, Parent = body,
+		Position = UDim2.new(0, 0, 0, HEAD), Size = UDim2.new(1, 0, 1, -HEAD),
+		BackgroundTransparency = 1, ClipsDescendants = true, Parent = main,
 	})
 
-	-- open animation
-	tween(main, { GroupTransparency = 0, Size = UDim2.fromOffset(W, H) }, 0.45, Enum.EasingStyle.Back)
-
-	-- visibility / minimize / close
+	-- visibility / minimize / close / launcher
 	local minimized = false
 	function Window:SetVisibility(v)
 		v = v and true or false
 		Window.Visible = v
 		if v then
 			main.Visible = true
-			tween(main, { GroupTransparency = 0, Size = UDim2.fromOffset(W, minimized and TOP or H) }, 0.35, Enum.EasingStyle.Back)
+			tween(main, { GroupTransparency = 0, Size = UDim2.fromOffset(W, minimized and TOP or H) }, 0.4, Enum.EasingStyle.Back)
 		else
 			local tw = tween(main, { GroupTransparency = 1, Size = UDim2.fromOffset(W * 0.94, (minimized and TOP or H) * 0.94) }, 0.25)
 			if tw then
@@ -462,10 +583,15 @@ function Crow:CreateWindow(settings)
 		tween(main, { Size = UDim2.fromOffset(W, minimized and TOP or H) }, 0.35)
 	end
 
+	local launcher
 	minBtn.MouseButton1Click:Connect(function() Window:SetMinimized(not minimized) end)
 	closeBtn.MouseButton1Click:Connect(function()
-		tween(main, { GroupTransparency = 1, Size = UDim2.fromOffset(W * 0.9, H * 0.9) }, 0.25)
-		task.delay(0.27, function() Window:Destroy() end)
+		if launcher then
+			Window:SetVisibility(false)
+		else
+			tween(main, { GroupTransparency = 1, Size = UDim2.fromOffset(W * 0.9, H * 0.9) }, 0.25)
+			task.delay(0.27, function() Window:Destroy() end)
+		end
 	end)
 
 	local toggleKey = settings.ToggleKey or Enum.KeyCode.RightShift
@@ -491,87 +617,101 @@ function Crow:CreateWindow(settings)
 		end)
 	end
 
-	-- tabs ---------------------------------------------------------------
+	-- live style switching ------------------------------------------------
+	local switching = false
+	local refreshCards = function() end
+
+	local function recolor(map)
+		for _, inst in ipairs(gui:GetDescendants()) do
+			local props = colorProps(inst)
+			if props then
+				local goal
+				for _, prop in ipairs(props) do
+					local target = map[colorKey(inst[prop])]
+					if target then
+						goal = goal or {}
+						goal[prop] = target
+					end
+				end
+				if goal then tween(inst, goal, 0.5, Enum.EasingStyle.Quad) end
+			end
+		end
+	end
+
+	function Window:SetTheme(name)
+		local target = Crow.Themes[name]
+		if not target or name == Window.ThemeName or switching then return false end
+		switching = true
+		local map = {}
+		for _, key in ipairs(THEME_KEYS) do map[colorKey(T[key])] = target[key] end
+		for _, key in ipairs(THEME_KEYS) do T[key] = target[key] end
+		T.Preview = target.Preview
+		Window.ThemeName = name
+		recolor(map)
+		refreshCards()
+		scheduleSave()
+		task.delay(0.55, function() switching = false end)
+		return true
+	end
+
+	Window.Flags.CrowStyle = {
+		_Serialize = function() return Window.ThemeName end,
+		_Deserialize = function(_, v)
+			if type(v) == "string" then Window:SetTheme(v) end
+		end,
+	}
+
+	-- tabs ----------------------------------------------------------------
+	local order = {}
+	Window.Tabs = order
+	local styleTab
+	local userPicked = false
+
+	local function placeIndicator(tab, duration)
+		if not tab then return end
+		local x = TAB_PAD
+		for _, t in ipairs(order) do
+			if t == tab then
+				tween(indicator, { Position = UDim2.new(0, x, 1, -3), Size = UDim2.new(0, t._w, 0, 3) },
+					duration, Enum.EasingStyle.Quint)
+				tween(scroller, { CanvasPosition = Vector2.new(math.max(0, x - 60), 0) }, duration)
+				return
+			end
+			x = x + t._w + TAB_GAP
+		end
+	end
+
 	local function selectTab(tab)
 		if Window.ActiveTab == tab then return end
-		for _, t in ipairs(Window.Tabs) do
+		local prev = Window.ActiveTab
+		local direction = 1
+		if prev then
+			direction = (indexOf(order, tab) or 1) >= (indexOf(order, prev) or 1) and 1 or -1
+		end
+		for _, t in ipairs(order) do
 			if t ~= tab then
 				t._page.Visible = false
 				tween(t._button, { BackgroundTransparency = 1 }, 0.2)
 				tween(t._label, { TextColor3 = T.SubText }, 0.2)
-				tween(t._indicator, { BackgroundTransparency = 1 }, 0.2)
 				if t._icon then tween(t._icon, { ImageColor3 = T.SubText }, 0.2) end
 			end
 		end
 		Window.ActiveTab = tab
-		tab._page.Position = UDim2.new(0, 0, 0, 14)
+		tab._page.Position = UDim2.new(0, 32 * direction, 0, 0)
 		tab._page.Visible = true
-		tween(tab._page, { Position = UDim2.new(0, 0, 0, 0) }, 0.3)
-		tween(tab._button, { BackgroundTransparency = 0 }, 0.2)
+		tween(tab._page, { Position = UDim2.new(0, 0, 0, 0) }, 0.35)
 		tween(tab._label, { TextColor3 = T.Text }, 0.2)
-		tween(tab._indicator, { BackgroundTransparency = 0 }, 0.2)
 		if tab._icon then tween(tab._icon, { ImageColor3 = T.Accent }, 0.2) end
+		placeIndicator(tab, prev and 0.35 or 0)
 	end
 
-	function Window:CreateTab(name, icon)
-		local Tab = {}
-		local button = create("TextButton", {
-			Size = UDim2.new(1, 0, 0, 32), BackgroundColor3 = T.Element, BackgroundTransparency = 1,
-			Text = "", AutoButtonColor = false, LayoutOrder = #Window.Tabs + 1, Parent = tabList,
-		})
-		corner(button, 6)
-		local indicator = create("Frame", {
-			AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0.5, 0), Size = UDim2.fromOffset(3, 16),
-			BackgroundColor3 = T.Accent, BackgroundTransparency = 1, BorderSizePixel = 0, Parent = button,
-		})
-		corner(indicator, 2)
-		local iconLabel
-		local textX = 12
-		if icon then
-			textX = 34
-			iconLabel = create("ImageLabel", {
-				AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Size = UDim2.fromOffset(16, 16),
-				BackgroundTransparency = 1, ImageColor3 = T.SubText,
-				Image = type(icon) == "number" and ("rbxassetid://" .. icon) or tostring(icon), Parent = button,
-			})
-		end
-		local label = create("TextLabel", {
-			Position = UDim2.new(0, textX, 0, 0), Size = UDim2.new(1, -textX - 4, 1, 0), BackgroundTransparency = 1,
-			Font = Enum.Font.GothamMedium, TextSize = 13, TextColor3 = T.SubText,
-			TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
-			Text = tostring(name), Parent = button,
-		})
-		local page = create("ScrollingFrame", {
-			Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, BorderSizePixel = 0, Visible = false,
-			ScrollBarThickness = 3, ScrollBarImageColor3 = T.Accent, CanvasSize = UDim2.new(),
-			AutomaticCanvasSize = Enum.AutomaticSize.Y, Parent = content,
-		})
-		create("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = page })
-		create("UIPadding", {
-			PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10),
-			PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 12), Parent = page,
-		})
-
-		Tab._button, Tab._label, Tab._indicator, Tab._icon, Tab._page = button, label, indicator, iconLabel, page
-		table.insert(Window.Tabs, Tab)
-
-		button.MouseEnter:Connect(function()
-			if Window.ActiveTab ~= Tab then tween(button, { BackgroundTransparency = 0.6 }, 0.15) end
-		end)
-		button.MouseLeave:Connect(function()
-			if Window.ActiveTab ~= Tab then tween(button, { BackgroundTransparency = 1 }, 0.15) end
-		end)
-		button.MouseButton1Click:Connect(function() selectTab(Tab) end)
-		if #Window.Tabs == 1 then selectTab(Tab) end
-
-		function Tab:Select() selectTab(Tab) end
-
-		-- element plumbing -------------------------------------------------
-		local order = 0
+	-- gives a tab its Create<Element> methods; returns the internal add() helper
+	local function attachElements(Tab, page)
+		local count = 0
 		local function add(class, props)
-			order = order + 1
+			count = count + 1
 			props.Parent = page
-			props.LayoutOrder = order
+			props.LayoutOrder = count
 			return create(class, props)
 		end
 
@@ -579,7 +719,7 @@ function Crow:CreateWindow(settings)
 			local f = add("Frame", {
 				Size = UDim2.new(1, 0, 0, height or 38), BackgroundColor3 = T.Element, ClipsDescendants = true,
 			})
-			corner(f, 6)
+			corner(f, 8)
 			stroke(f, T.Stroke, 0.5)
 			return f
 		end
@@ -607,9 +747,8 @@ function Crow:CreateWindow(settings)
 			if flag then Window.Flags[flag] = obj end
 		end
 
-		-- element modules ------------------------------------------------
-		-- Tab:CreateXxx(...) is resolved at call time from Crow._elements, so each
-		-- element lives in its own script and can be loaded separately.
+		-- Tab:CreateXxx(...) is resolved at call time from Crow._elements, so every
+		-- control lives in its own script (Element_<Name>.lua).
 		local ctx = {
 			Window = Window, Tab = Tab, Theme = T, Page = page,
 			add = add, newElement = newElement, titleLabel = titleLabel, headerHit = headerHit,
@@ -630,9 +769,225 @@ function Crow:CreateWindow(settings)
 				end
 			end,
 		})
+		return add
+	end
 
+	local function makeTab(name, icon, isStyle)
+		local Tab = {}
+		local textW = TextService:GetTextSize(tostring(name), 13, Enum.Font.GothamMedium, Vector2.new(400, 30)).X
+		local textX = icon and 30 or 0
+		local width = math.ceil(textW) + 28 + (icon and 20 or 0)
+		local button = create("TextButton", {
+			Size = UDim2.fromOffset(width, 28), BackgroundColor3 = T.Element, BackgroundTransparency = 1,
+			Text = "", AutoButtonColor = false, Parent = row,
+		})
+		corner(button, 7)
+		local iconLabel
+		if icon then
+			iconLabel = create("ImageLabel", {
+				AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Size = UDim2.fromOffset(16, 16),
+				BackgroundTransparency = 1, ImageColor3 = T.SubText,
+				Image = type(icon) == "number" and ("rbxassetid://" .. icon) or tostring(icon), Parent = button,
+			})
+		end
+		local label = create("TextLabel", {
+			Position = UDim2.new(0, textX, 0, 0), Size = UDim2.new(1, -textX, 1, 0), BackgroundTransparency = 1,
+			Font = Enum.Font.GothamMedium, TextSize = 13, TextColor3 = T.SubText,
+			TextXAlignment = icon and Enum.TextXAlignment.Left or Enum.TextXAlignment.Center,
+			Text = tostring(name), Parent = button,
+		})
+		local page = create("ScrollingFrame", {
+			Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, BorderSizePixel = 0, Visible = false,
+			ScrollBarThickness = 3, ScrollBarImageColor3 = T.Accent, CanvasSize = UDim2.new(),
+			AutomaticCanvasSize = Enum.AutomaticSize.Y, Parent = content,
+		})
+		create("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = page })
+		create("UIPadding", {
+			PaddingTop = UDim.new(0, 12), PaddingBottom = UDim.new(0, 12),
+			PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 14), Parent = page,
+		})
+
+		Tab._button, Tab._label, Tab._icon, Tab._page, Tab._w = button, label, iconLabel, page, width
+		if isStyle then
+			table.insert(order, Tab)
+		else
+			table.insert(order, math.max(1, #order), Tab)
+		end
+		for i, t in ipairs(order) do t._button.LayoutOrder = i end
+		placeIndicator(Window.ActiveTab, 0)
+
+		button.MouseEnter:Connect(function()
+			if Window.ActiveTab ~= Tab then tween(button, { BackgroundTransparency = 0.6 }, 0.15) end
+		end)
+		button.MouseLeave:Connect(function()
+			if Window.ActiveTab ~= Tab then tween(button, { BackgroundTransparency = 1 }, 0.15) end
+		end)
+		button.MouseButton1Click:Connect(function()
+			userPicked = true
+			selectTab(Tab)
+		end)
+
+		function Tab:Select()
+			userPicked = true
+			selectTab(Tab)
+		end
+
+		local add = attachElements(Tab, page)
+		return Tab, add
+	end
+
+	function Window:CreateTab(name, icon)
+		local Tab = makeTab(name, icon, false)
+		if Window.ActiveTab == nil or (Window.ActiveTab == styleTab and not userPicked) then
+			selectTab(Tab)
+		end
 		return Tab
 	end
+
+	-- default Style tab ---------------------------------------------------
+	do
+		local add
+		styleTab, add = makeTab("Style", nil, true)
+		Window.StyleTab = styleTab
+
+		local head = add("Frame", { Size = UDim2.new(1, 0, 0, 40), BackgroundTransparency = 1 })
+		create("TextLabel", {
+			Position = UDim2.new(0, 2, 0, 0), Size = UDim2.new(1, -2, 0, 20), BackgroundTransparency = 1,
+			Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = T.SubText,
+			TextXAlignment = Enum.TextXAlignment.Left, Text = "STYLE", Parent = head,
+		})
+		create("TextLabel", {
+			Position = UDim2.new(0, 2, 0, 18), Size = UDim2.new(1, -2, 0, 18), BackgroundTransparency = 1,
+			Font = Enum.Font.Gotham, TextSize = 13, TextColor3 = T.SubText, TextXAlignment = Enum.TextXAlignment.Left,
+			Text = "Pick a look for the whole window. It switches live.", Parent = head,
+		})
+
+		local grid = add("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 })
+		create("UIGridLayout", {
+			CellSize = UDim2.new(0.5, -5, 0, 98), CellPadding = UDim2.new(0, 10, 0, 10),
+			SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid,
+		})
+
+		local cards = {}
+		for i, name in ipairs(Crow.ThemeOrder) do
+			local th = Crow.Themes[name]
+			local card = create("Frame", { LayoutOrder = i, BackgroundColor3 = T.Element, Parent = grid })
+			corner(card, 9)
+			local cardStroke = stroke(card, T.Stroke, 0.3)
+			local swatch = create("Frame", {
+				Position = UDim2.new(0, 6, 0, 6), Size = UDim2.new(1, -12, 0, 50), BackgroundColor3 = Color3.new(1, 1, 1),
+				BorderSizePixel = 0, Parent = card,
+			})
+			corner(swatch, 6)
+			local gradient = create("UIGradient", {
+				Color = ColorSequence.new(th.Preview[1], th.Preview[2]), Rotation = 20, Offset = Vector2.new(-0.3, 0),
+				Parent = swatch,
+			})
+			TweenService:Create(gradient, TweenInfo.new(2.2 + i * 0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+				{ Offset = Vector2.new(0.3, 0) }):Play()
+			local tag = create("TextLabel", {
+				AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -6, 0, 6), Size = UDim2.fromOffset(58, 18),
+				BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 1, Font = Enum.Font.GothamBold,
+				TextSize = 10, TextColor3 = Color3.new(1, 1, 1), TextTransparency = 1, Text = "ACTIVE", Parent = swatch,
+			})
+			corner(tag, 9)
+			create("TextLabel", {
+				Position = UDim2.new(0, 10, 0, 60), Size = UDim2.new(1, -20, 0, 16), BackgroundTransparency = 1,
+				Font = Enum.Font.GothamBold, TextSize = 13, TextColor3 = T.Text, TextXAlignment = Enum.TextXAlignment.Left,
+				Text = name, Parent = card,
+			})
+			local sub = create("TextLabel", {
+				Position = UDim2.new(0, 10, 0, 77), Size = UDim2.new(1, -20, 0, 14), BackgroundTransparency = 1,
+				Font = Enum.Font.Gotham, TextSize = 11, TextColor3 = T.SubText, TextXAlignment = Enum.TextXAlignment.Left,
+				Text = "Tap to apply", Parent = card,
+			})
+			local hit = create("TextButton", {
+				Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, Text = "", AutoButtonColor = false,
+				ZIndex = 5, Parent = card,
+			})
+			hit.MouseEnter:Connect(function() tween(card, { BackgroundColor3 = T.ElementHover }, 0.15) end)
+			hit.MouseLeave:Connect(function() tween(card, { BackgroundColor3 = T.Element }, 0.15) end)
+			hit.MouseButton1Click:Connect(function() Window:SetTheme(name) end)
+			cards[name] = { stroke = cardStroke, tag = tag, sub = sub, card = card }
+		end
+
+		refreshCards = function()
+			for name, c in pairs(cards) do
+				local active = name == Window.ThemeName
+				tween(c.stroke, { Color = active and T.Accent or T.Stroke, Thickness = active and 2 or 1, Transparency = active and 0 or 0.3 }, 0.3)
+				tween(c.tag, { BackgroundTransparency = active and 0.35 or 1, TextTransparency = active and 0 or 1 }, 0.3)
+				c.sub.Text = active and "Active style" or "Tap to apply"
+			end
+		end
+		refreshCards()
+	end
+
+	-- launcher: a separate small button that opens and closes the window --
+	if settings.Launcher ~= false then
+		launcher = create("TextButton", {
+			Name = "Launcher", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 46, 0.5, 0),
+			Size = UDim2.fromOffset(52, 52), BackgroundColor3 = T.Topbar, Text = "", AutoButtonColor = false,
+			ZIndex = 50, Parent = gui,
+		})
+		corner(launcher, 26)
+		stroke(launcher, T.Accent, 0.1).Thickness = 2
+		local lscale = create("UIScale", { Scale = 0, Parent = launcher })
+		local ring = create("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0), Size = UDim2.new(1, 0, 1, 0),
+			BackgroundTransparency = 1, ZIndex = 49, Parent = launcher,
+		})
+		corner(ring, 40)
+		local ringStroke = create("UIStroke", { Color = T.Accent, Thickness = 2, Transparency = 0.3, Parent = ring })
+		local pulse = TweenInfo.new(2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, -1, false, 0.5)
+		TweenService:Create(ring, pulse, { Size = UDim2.new(1.7, 0, 1.7, 0) }):Play()
+		TweenService:Create(ringStroke, pulse, { Transparency = 1 }):Play()
+		create("TextLabel", {
+			Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, Font = Enum.Font.GothamBlack, TextSize = 18,
+			TextColor3 = T.Accent, Text = "CH", ZIndex = 51, Parent = launcher,
+		})
+
+		local dragging, moved, dragStart, startPos = false, false, nil, nil
+		launcher.MouseEnter:Connect(function()
+			if not dragging then tween(lscale, { Scale = 1.1 }, 0.2, Enum.EasingStyle.Back) end
+		end)
+		launcher.MouseLeave:Connect(function()
+			if not dragging then tween(lscale, { Scale = 1 }, 0.2) end
+		end)
+		launcher.InputBegan:Connect(function(input)
+			if isPress(input) then
+				dragging, moved = true, false
+				dragStart = input.Position
+				startPos = launcher.Position
+				tween(lscale, { Scale = 0.92 }, 0.1)
+				input.Changed:Connect(function()
+					if input.UserInputState == Enum.UserInputState.End then
+						dragging = false
+						tween(lscale, { Scale = 1 }, 0.25, Enum.EasingStyle.Back)
+						if not moved then Window:SetVisibility(not Window.Visible) end
+					end
+				end)
+			end
+		end)
+		connect(UserInputService.InputChanged, function(input)
+			if dragging and isMove(input) then
+				local d = input.Position - dragStart
+				if d.Magnitude > 6 then moved = true end
+				if moved then
+					launcher.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X,
+						startPos.Y.Scale, startPos.Y.Offset + d.Y)
+				end
+			end
+		end)
+		task.delay(0.6, function()
+			if not destroyed then tween(lscale, { Scale = 1 }, 0.5, Enum.EasingStyle.Back) end
+		end)
+	end
+
+	-- open animation, then pick a first tab if the script made none
+	tween(main, { GroupTransparency = 0, Size = UDim2.fromOffset(W, H) }, 0.55, Enum.EasingStyle.Back)
+	task.defer(function()
+		if not destroyed and Window.ActiveTab == nil then selectTab(styleTab) end
+	end)
 
 	return Window
 end
