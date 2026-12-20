@@ -748,10 +748,34 @@ function Crow:CreateWindow(settings)
 	local styleTab
 	local userPicked = false
 
+	-- black divider between your own tabs and the built-in Style / Settings tabs
+	local DIV_W = 2
+	local divider = create("Frame", {
+		Size = UDim2.fromOffset(DIV_W, 20), BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0,
+		Visible = false, Parent = row,
+	})
+	corner(divider, 1)
+	stroke(divider, T.Stroke, 0.35)
+
+	local function relayout()
+		local userCount = 0
+		for i, t in ipairs(order) do
+			t._button.LayoutOrder = i * 2
+			if not t._default then userCount = userCount + 1 end
+		end
+		divider.Visible = userCount > 0 and userCount < #order
+		divider.LayoutOrder = (userCount + 1) * 2 - 1
+	end
+
 	local function placeIndicator(tab, duration)
 		if not tab then return end
 		local x = TAB_PAD
+		local crossed = false
 		for _, t in ipairs(order) do
+			if t._default and not crossed and divider.Visible then
+				x = x + DIV_W + TAB_GAP
+				crossed = true
+			end
 			if t == tab then
 				tween(indicator, { Position = UDim2.new(0, x, 1, -3), Size = UDim2.new(0, t._w, 0, 3) },
 					duration, Enum.EasingStyle.Quint)
@@ -850,10 +874,10 @@ function Crow:CreateWindow(settings)
 				end
 			end,
 		})
-		return add
+		return ctx
 	end
 
-	local function makeTab(name, icon, isStyle)
+	local function makeTab(name, icon, isDefault)
 		local Tab = {}
 		local textW = TextService:GetTextSize(tostring(name), 13, Enum.Font.GothamMedium, Vector2.new(400, 30)).X
 		local textX = icon and 30 or 0
@@ -889,12 +913,17 @@ function Crow:CreateWindow(settings)
 		})
 
 		Tab._button, Tab._label, Tab._icon, Tab._page, Tab._w = button, label, iconLabel, page, width
-		if isStyle then
+		Tab._default = isDefault == true
+		if Tab._default then
 			table.insert(order, Tab)
 		else
-			table.insert(order, math.max(1, #order), Tab)
+			local at = 1
+			for _, t in ipairs(order) do
+				if not t._default then at = at + 1 end
+			end
+			table.insert(order, at, Tab)
 		end
-		for i, t in ipairs(order) do t._button.LayoutOrder = i end
+		relayout()
 		placeIndicator(Window.ActiveTab, 0)
 
 		button.MouseEnter:Connect(function()
@@ -913,13 +942,13 @@ function Crow:CreateWindow(settings)
 			selectTab(Tab)
 		end
 
-		local add = attachElements(Tab, page)
-		return Tab, add
+		local ctx = attachElements(Tab, page)
+		return Tab, ctx.add, ctx
 	end
 
 	function Window:CreateTab(name, icon)
 		local Tab = makeTab(name, icon, false)
-		if Window.ActiveTab == nil or (Window.ActiveTab == styleTab and not userPicked) then
+		if Window.ActiveTab == nil or (Window.ActiveTab._default and not userPicked) then
 			selectTab(Tab)
 		end
 		return Tab
@@ -1001,6 +1030,295 @@ function Crow:CreateWindow(settings)
 			end
 		end
 		refreshCards()
+	end
+
+	-- default Settings tab ------------------------------------------------
+	local mainScale = create("UIScale", { Scale = 1, Parent = main })
+	do
+		local LocalPlayer = Players.LocalPlayer
+		local sTab, add, ctx = makeTab("Settings", nil, true)
+		Window.SettingsTab = sTab
+		local newElement, titleLabel, headerHit = ctx.newElement, ctx.titleLabel, ctx.headerHit
+
+		local function sectionHeader(text)
+			local f = add("Frame", { Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1 })
+			create("TextLabel", {
+				Position = UDim2.new(0, 2, 0, 0), Size = UDim2.new(1, -2, 1, -2), BackgroundTransparency = 1,
+				Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = T.SubText,
+				TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Bottom,
+				Text = text, Parent = f,
+			})
+		end
+		local function hint(text)
+			local f = add("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 })
+			create("TextLabel", {
+				Position = UDim2.new(0, 2, 0, 0), Size = UDim2.new(1, -4, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+				BackgroundTransparency = 1, Font = Enum.Font.Gotham, TextSize = 12, TextColor3 = T.SubText,
+				TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, Text = text, Parent = f,
+			})
+		end
+
+		-- hide username (visual only) ------------------------------------
+		local hiding = false
+		local touched = {}      -- text object -> { orig, shown, conn }
+		local humanoids = {}    -- humanoid -> original DisplayName
+		local nameList = {}
+
+		local function refreshNames()
+			local list, seen = {}, {}
+			if LocalPlayer then
+				for _, n in ipairs({ LocalPlayer.Name, LocalPlayer.DisplayName }) do
+					local low = type(n) == "string" and n:lower() or nil
+					if low and #low >= 2 and not seen[low] and not ("hidden"):find(low, 1, true) then
+						seen[low] = true
+						list[#list + 1] = n
+					end
+				end
+				table.sort(list, function(a, b) return #a > #b end)
+			end
+			nameList = list
+		end
+
+		local function scrub(text)
+			local out, changed = text, false
+			for _, n in ipairs(nameList) do
+				local lowerN, lowerOut, i, pieces = n:lower(), out:lower(), 1, {}
+				while true do
+					local a, b = lowerOut:find(lowerN, i, true)
+					if not a then break end
+					pieces[#pieces + 1] = out:sub(i, a - 1)
+					pieces[#pieces + 1] = "Hidden"
+					i = b + 1
+					changed = true
+				end
+				pieces[#pieces + 1] = out:sub(i)
+				out = table.concat(pieces)
+			end
+			return out, changed
+		end
+
+		local function handle(obj)
+			if touched[obj] or obj:IsDescendantOf(gui) then return end
+			local text = obj.Text
+			if text == "" then return end
+			local new, changed = scrub(text)
+			if not changed then return end
+			local rec = { orig = text, shown = new }
+			touched[obj] = rec
+			rec.conn = obj:GetPropertyChangedSignal("Text"):Connect(function()
+				if not hiding then return end
+				local cur = obj.Text
+				if cur == rec.shown then return end
+				local t2, c2 = scrub(cur)
+				rec.orig = cur
+				if c2 then
+					rec.shown = t2
+					obj.Text = t2
+				else
+					rec.shown = nil
+				end
+			end)
+			obj.Text = new
+		end
+
+		local function roots()
+			local list = {}
+			local okCore, core = pcall(function() return game:GetService("CoreGui") end)
+			if okCore and core then list[#list + 1] = core end
+			if LocalPlayer then
+				local pg = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+				if pg then list[#list + 1] = pg end
+			end
+			return list
+		end
+
+		local function sweep()
+			refreshNames()
+			for _, root in ipairs(roots()) do
+				local okList, all = pcall(function() return root:GetDescendants() end)
+				if okList then
+					for _, obj in ipairs(all) do
+						if obj:IsA("TextLabel") or obj:IsA("TextButton") then pcall(handle, obj) end
+					end
+				end
+			end
+		end
+
+		local function hideHumanoid(char)
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if hum and hiding then
+				if humanoids[hum] == nil then humanoids[hum] = hum.DisplayName end
+				hum.DisplayName = "Hidden"
+			end
+		end
+
+		local function restoreAll()
+			for obj, rec in pairs(touched) do
+				if rec.conn then rec.conn:Disconnect() end
+				if obj.Parent and rec.shown and obj.Text == rec.shown then obj.Text = rec.orig end
+				touched[obj] = nil
+			end
+			for hum, original in pairs(humanoids) do
+				if hum.Parent then hum.DisplayName = original end
+				humanoids[hum] = nil
+			end
+		end
+
+		local function applyHide(state)
+			hiding = state
+			if state then
+				task.spawn(function()
+					sweep()
+					if LocalPlayer then hideHumanoid(LocalPlayer.Character) end
+				end)
+			else
+				restoreAll()
+			end
+		end
+
+		if LocalPlayer then
+			connect(LocalPlayer.CharacterAdded, function(char)
+				if not hiding then return end
+				task.spawn(function()
+					char:WaitForChild("Humanoid", 10)
+					hideHumanoid(char)
+				end)
+			end)
+		end
+		task.spawn(function()
+			while not destroyed do
+				if hiding then pcall(sweep) end
+				task.wait(1.5)
+			end
+		end)
+		local baseDestroy = Window.Destroy
+		function Window:Destroy()
+			pcall(restoreAll)
+			hiding = false
+			baseDestroy(Window)
+		end
+
+		sectionHeader("SETTINGS")
+
+		local hideEl = newElement(38)
+		titleLabel(hideEl, "Hide username")
+		local hideHit = headerHit(hideEl)
+		local sw = create("Frame", {
+			AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0), Size = UDim2.fromOffset(40, 20),
+			BackgroundColor3 = T.Stroke, Parent = hideEl,
+		})
+		corner(sw, 10)
+		local knob = create("Frame", {
+			AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 3, 0.5, 0), Size = UDim2.fromOffset(14, 14),
+			BackgroundColor3 = Color3.new(1, 1, 1), Parent = sw,
+		})
+		corner(knob, 7)
+		local Hide = { CurrentValue = true, Type = "Toggle" }
+		local function renderHide(duration)
+			local on = Hide.CurrentValue
+			tween(sw, { BackgroundColor3 = on and T.Accent or T.Stroke }, duration)
+			tween(knob, { Position = on and UDim2.new(0, 23, 0.5, 0) or UDim2.new(0, 3, 0.5, 0) }, duration, Enum.EasingStyle.Back)
+		end
+		function Hide:Set(v)
+			Hide.CurrentValue = v == true
+			renderHide(0.2)
+			applyHide(Hide.CurrentValue)
+			scheduleSave()
+		end
+		function Hide:_Serialize() return Hide.CurrentValue end
+		function Hide:_Deserialize(v) if type(v) == "boolean" then Hide:Set(v) end end
+		hideHit.MouseButton1Click:Connect(function() Hide:Set(not Hide.CurrentValue) end)
+		Window.Flags.HideUsername = Hide
+		renderHide(0)
+		applyHide(true)
+		hint("Visual only. Replaces your username and display name with \"Hidden\" on your screen.")
+
+		-- UI size ----------------------------------------------------------
+		local minPct = 60
+		local maxPct = math.floor(math.min(140, 100 * math.min((vp.X - 20) / W, (vp.Y - 20) / H)) / 5) * 5
+		if maxPct < minPct + 5 then maxPct = minPct + 5 end
+
+		local sizeEl = newElement(54)
+		titleLabel(sizeEl, "UI size", -110)
+		local sizeValue = create("TextLabel", {
+			AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 0), Size = UDim2.new(0, 100, 0, 34),
+			BackgroundTransparency = 1, Font = Enum.Font.Gotham, TextSize = 13, TextColor3 = T.SubText,
+			TextXAlignment = Enum.TextXAlignment.Right, Text = "", Parent = sizeEl,
+		})
+		local bar = create("Frame", {
+			Position = UDim2.new(0, 12, 0, 38), Size = UDim2.new(1, -24, 0, 6), BackgroundColor3 = T.Stroke, Parent = sizeEl,
+		})
+		corner(bar, 3)
+		local fill = create("Frame", { Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = T.Accent, Parent = bar })
+		corner(fill, 3)
+		local thumb = create("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, 0, 0.5, 0), Size = UDim2.fromOffset(12, 12),
+			BackgroundColor3 = Color3.new(1, 1, 1), Parent = fill,
+		})
+		corner(thumb, 6)
+		local sizeHit = create("TextButton", {
+			Position = UDim2.new(0, 0, 0, 30), Size = UDim2.new(1, 0, 0, 24), BackgroundTransparency = 1,
+			Text = "", AutoButtonColor = false, ZIndex = 2, Parent = sizeEl,
+		})
+		local Size = { CurrentValue = math.min(100, maxPct), Type = "Slider" }
+		local function renderSize(duration)
+			local alpha = (Size.CurrentValue - minPct) / (maxPct - minPct)
+			tween(fill, { Size = UDim2.new(alpha, 0, 1, 0) }, duration)
+			sizeValue.Text = tostring(Size.CurrentValue) .. "%"
+		end
+		function Size:Set(v)
+			v = tonumber(v)
+			if not v then return end
+			v = math.clamp(math.floor(v / 5 + 0.5) * 5, minPct, maxPct)
+			local changed = v ~= Size.CurrentValue
+			Size.CurrentValue = v
+			renderSize(0.08)
+			tween(mainScale, { Scale = v / 100 }, 0.15, Enum.EasingStyle.Quad)
+			if changed then scheduleSave() end
+		end
+		function Size:_Serialize() return Size.CurrentValue end
+		function Size:_Deserialize(v) Size:Set(v) end
+		bindDrag(sizeHit, function(pos)
+			local alpha = math.clamp((pos.X - bar.AbsolutePosition.X) / math.max(bar.AbsoluteSize.X, 1), 0, 1)
+			Size:Set(minPct + (maxPct - minPct) * alpha)
+		end)
+		Window.Flags.UISize = Size
+		renderSize(0)
+		mainScale.Scale = Size.CurrentValue / 100
+
+		-- :revert chat command ---------------------------------------------
+		local revertEl = newElement(0)
+		revertEl.AutomaticSize = Enum.AutomaticSize.Y
+		revertEl.Size = UDim2.new(1, 0, 0, 0)
+		create("UIPadding", {
+			PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10),
+			PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12), Parent = revertEl,
+		})
+		create("TextLabel", {
+			Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1,
+			Font = Enum.Font.GothamMedium, TextSize = 13, TextColor3 = T.Text, TextWrapped = true,
+			TextXAlignment = Enum.TextXAlignment.Left, Text = "Say :Revert to place UI position to the centre",
+			Parent = revertEl,
+		})
+
+		local function revertPosition()
+			tween(main, { Position = UDim2.new(0.5, 0, 0.5, 0) }, 0.5, Enum.EasingStyle.Quint)
+		end
+		local function onChat(msg)
+			if type(msg) ~= "string" then return end
+			local trimmed = msg:lower():match("^%s*(.-)%s*$")
+			if trimmed == ":revert" then revertPosition() end
+		end
+		if LocalPlayer then
+			connect(LocalPlayer.Chatted, onChat)
+			pcall(function()
+				local tcs = game:GetService("TextChatService")
+				connect(tcs.MessageReceived, function(message)
+					local source = message.TextSource
+					if source and source.UserId == LocalPlayer.UserId then onChat(message.Text) end
+				end)
+			end)
+		end
 	end
 
 	-- launcher: a separate small button that opens and closes the window --
