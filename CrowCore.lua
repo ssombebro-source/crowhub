@@ -581,10 +581,10 @@ function Crow:CreateWindow(settings)
 				dragging = true
 				dragStart = input.Position
 				startPos = main.Position
-				input.Changed:Connect(function()
-					if input.UserInputState == Enum.UserInputState.End then dragging = false end
-				end)
 			end
+		end)
+		connect(UserInputService.InputEnded, function(input)
+			if isPress(input) then dragging = false end
 		end)
 		connect(UserInputService.InputChanged, function(input)
 			if dragging and isMove(input) then
@@ -652,6 +652,14 @@ function Crow:CreateWindow(settings)
 		tween(main, { Size = UDim2.fromOffset(W, minimized and TOP or H) }, 0.35)
 	end
 
+	local lastToggle = 0
+	function Window:Toggle()
+		local now = os.clock()
+		if now - lastToggle < 0.4 then return end
+		lastToggle = now
+		Window:SetVisibility(not Window.Visible)
+	end
+
 	local launcher
 	minBtn.MouseButton1Click:Connect(function() Window:SetMinimized(not minimized) end)
 	closeBtn.MouseButton1Click:Connect(function()
@@ -666,7 +674,9 @@ function Crow:CreateWindow(settings)
 	local toggleKey = settings.ToggleKey or Enum.KeyCode.RightShift
 	connect(UserInputService.InputBegan, function(input, gp)
 		if gp or UserInputService:GetFocusedTextBox() then return end
-		if input.KeyCode == toggleKey then Window:SetVisibility(not Window.Visible) end
+		if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+		if input.KeyCode == Enum.KeyCode.Unknown or input.KeyCode ~= toggleKey then return end
+		Window:Toggle()
 	end)
 
 	-- shared drag helper (sliders, color picker)
@@ -676,10 +686,10 @@ function Crow:CreateWindow(settings)
 			if isPress(input) then
 				dragging = true
 				onPos(input.Position)
-				input.Changed:Connect(function()
-					if input.UserInputState == Enum.UserInputState.End then dragging = false end
-				end)
 			end
+		end)
+		connect(UserInputService.InputEnded, function(input)
+			if isPress(input) then dragging = false end
 		end)
 		connect(UserInputService.InputChanged, function(input)
 			if dragging and isMove(input) then onPos(input.Position) end
@@ -1045,18 +1055,18 @@ function Crow:CreateWindow(settings)
 			if not dragging then tween(lscale, { Scale = 1 }, 0.2) end
 		end)
 		launcher.InputBegan:Connect(function(input)
-			if isPress(input) then
+			if isPress(input) and not dragging then
 				dragging, moved = true, false
 				dragStart = input.Position
 				startPos = launcher.Position
 				tween(lscale, { Scale = 0.92 }, 0.1)
-				input.Changed:Connect(function()
-					if input.UserInputState == Enum.UserInputState.End then
-						dragging = false
-						tween(lscale, { Scale = 1 }, 0.25, Enum.EasingStyle.Back)
-						if not moved then Window:SetVisibility(not Window.Visible) end
-					end
-				end)
+			end
+		end)
+		connect(UserInputService.InputEnded, function(input)
+			if dragging and isPress(input) then
+				dragging = false
+				tween(lscale, { Scale = 1 }, 0.25, Enum.EasingStyle.Back)
+				if not moved then Window:Toggle() end
 			end
 		end)
 		connect(UserInputService.InputChanged, function(input)
