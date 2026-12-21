@@ -1,6 +1,3 @@
---!nocheck
--- Crow Hub element module: Button
--- Install: loadstring(game:HttpGet(thisFileUrl))()(Crow)   (Crow comes from CrowCore.lua)
 return function(Crow)
 	Crow:RegisterElement("Button", function(ctx, o)
 		local T = ctx.Theme
