@@ -208,6 +208,12 @@ function Crow:CreateWindow(settings)
 		return c
 	end
 
+	-- optional pieces run guarded: if one fails on a weak executor the window still opens
+	local function safely(label, fn)
+		local ok, err = pcall(fn)
+		if not ok then warn("[Crow Hub] " .. label .. " failed: " .. tostring(err)) end
+	end
+
 	-- config -------------------------------------------------------------
 	local cfg = settings.ConfigurationSaving or {}
 	local folder = cfg.FolderName or "CrowHub"
@@ -285,7 +291,7 @@ function Crow:CreateWindow(settings)
 	end
 
 	-- intro splash: black text fading in on a light backdrop, then out -----
-	do
+	safely("intro", function()
 		local intro = settings.Intro
 		if intro == nil or intro == true then intro = {} end
 		if type(intro) == "table" and intro.Enabled ~= false then
@@ -318,7 +324,7 @@ function Crow:CreateWindow(settings)
 			task.wait(0.5)
 			splash:Destroy()
 		end
-	end
+	end)
 
 	-- notifications ------------------------------------------------------
 	local notifyHolder = create("Frame", {
@@ -475,6 +481,7 @@ function Crow:CreateWindow(settings)
 	})
 	local DOT_COUNT = settings.DotCount or 44
 	local rng = Random.new()
+	safely("dots", function()
 	for _ = 1, DOT_COUNT do
 		local size = rng:NextInteger(2, 4)
 		local x = rng:NextNumber()
@@ -501,6 +508,7 @@ function Crow:CreateWindow(settings)
 			end
 		end)
 	end
+	end)
 
 	local topbar = create("Frame", {
 		Size = UDim2.new(1, 0, 0, TOP), BackgroundColor3 = T.Topbar, BorderSizePixel = 0, Parent = main,
@@ -955,7 +963,7 @@ function Crow:CreateWindow(settings)
 	end
 
 	-- default Style tab ---------------------------------------------------
-	do
+	safely("style tab", function()
 		local add
 		styleTab, add = makeTab("Style", nil, true)
 		Window.StyleTab = styleTab
@@ -1030,11 +1038,11 @@ function Crow:CreateWindow(settings)
 			end
 		end
 		refreshCards()
-	end
+	end)
 
 	-- default Settings tab ------------------------------------------------
 	local mainScale = create("UIScale", { Scale = 1, Parent = main })
-	do
+	safely("settings tab", function()
 		local LocalPlayer = Players.LocalPlayer
 		local sTab, add, ctx = makeTab("Settings", nil, true)
 		Window.SettingsTab = sTab
@@ -1319,9 +1327,10 @@ function Crow:CreateWindow(settings)
 				end)
 			end)
 		end
-	end
+	end)
 
 	-- launcher: a separate small button that opens and closes the window --
+	safely("launcher", function()
 	if settings.Launcher ~= false then
 		launcher = create("TextButton", {
 			Name = "Launcher", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 46, 0.5, 0),
@@ -1401,6 +1410,7 @@ function Crow:CreateWindow(settings)
 			if not destroyed then tween(lscale, { Scale = 1 }, 0.5, Enum.EasingStyle.Back) end
 		end)
 	end
+	end)
 
 	-- open animation, then pick a first tab if the script made none
 	tween(main, { GroupTransparency = 0, Size = UDim2.fromOffset(W, H) }, 0.55, Enum.EasingStyle.Back)
