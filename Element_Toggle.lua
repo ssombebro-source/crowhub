@@ -1,12 +1,10 @@
---!nocheck
--- Crow Hub element module: Toggle
--- Install: loadstring(game:HttpGet(thisFileUrl))()(Crow)   (Crow comes from CrowCore.lua)
 return function(Crow)
 	Crow:RegisterElement("Toggle", function(ctx, o)
 		local T = ctx.Theme
-		local add, newElement, titleLabel, headerHit, register = ctx.add, ctx.newElement, ctx.titleLabel, ctx.headerHit, ctx.register
-		local scheduleSave, bindDrag, connect, fire = ctx.scheduleSave, ctx.bindDrag, ctx.connect, ctx.fire
-		local tween, create, corner, stroke, esc = ctx.tween, ctx.create, ctx.corner, ctx.stroke, ctx.esc
+		local newElement, titleLabel, headerHit, register = ctx.newElement, ctx.titleLabel, ctx.headerHit, ctx.register
+		local scheduleSave, fire, connect = ctx.scheduleSave, ctx.fire, ctx.connect
+		local tween, create, corner = ctx.tween, ctx.create, ctx.corner
+		local UserInputService = game:GetService("UserInputService")
 
 		o = o or {}
 		local el = newElement(38)
@@ -24,6 +22,7 @@ return function(Crow)
 		corner(knob, 7)
 
 		local Toggle = { CurrentValue = o.CurrentValue == true, Type = "Toggle" }
+		local listeners = {}
 		local function render(duration)
 			local on = Toggle.CurrentValue
 			tween(sw, { BackgroundColor3 = on and T.Accent or T.Stroke }, duration)
@@ -33,12 +32,53 @@ return function(Crow)
 		function Toggle:Set(v, silent)
 			Toggle.CurrentValue = v == true
 			render(0.2)
+			for _, f in ipairs(listeners) do pcall(f, Toggle.CurrentValue) end
 			if not silent then fire(o.Callback, Toggle.CurrentValue) end
 			scheduleSave()
 		end
+		function Toggle:OnChanged(fn)
+			listeners[#listeners + 1] = fn
+			return function()
+				for i, f in ipairs(listeners) do
+					if f == fn then
+						table.remove(listeners, i)
+						break
+					end
+				end
+			end
+		end
 		function Toggle:_Serialize() return Toggle.CurrentValue end
 		function Toggle:_Deserialize(v) Toggle:Set(v == true) end
-		hit.MouseButton1Click:Connect(function() Toggle:Set(not Toggle.CurrentValue) end)
+
+		local pressed, suppress, token = false, false, 0
+		hit.InputBegan:Connect(function(input)
+			local kind = input.UserInputType
+			if kind == Enum.UserInputType.MouseButton1 or kind == Enum.UserInputType.Touch then
+				pressed, suppress = true, false
+				token = token + 1
+				local mine = token
+				task.delay(0.6, function()
+					if pressed and mine == token then
+						suppress = true
+						ctx.Window:AskPin(Toggle, o.Name)
+					end
+				end)
+			end
+		end)
+		connect(UserInputService.InputEnded, function(input)
+			local kind = input.UserInputType
+			if kind == Enum.UserInputType.MouseButton1 or kind == Enum.UserInputType.Touch then
+				pressed = false
+				token = token + 1
+			end
+		end)
+		hit.MouseButton1Click:Connect(function()
+			if suppress then
+				suppress = false
+				return
+			end
+			Toggle:Set(not Toggle.CurrentValue)
+		end)
 		register(o.Flag, Toggle)
 		return Toggle
 	end)
