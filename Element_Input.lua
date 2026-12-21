@@ -1,6 +1,3 @@
---!nocheck
--- Crow Hub element module: Input
--- Install: loadstring(game:HttpGet(thisFileUrl))()(Crow)   (Crow comes from CrowCore.lua)
 return function(Crow)
 	Crow:RegisterElement("Input", function(ctx, o)
 		local T = ctx.Theme
