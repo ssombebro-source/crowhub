@@ -1,25 +1,9 @@
---!nocheck
---[[
-	Crow Hub core v0.3 (Luau, Roblox executor environment)
-
-	What lives in this file:
-	  * intro splash, window, top tab bar with sliding indicator, launcher button
-	  * styles (Ocean Blue, Crimson Fire, Oak Brown, Orange Sun) with animated live switching
-	  * the default "Style" tab, notifications, config saving, key system
-	  * the element registry. Controls (Toggle, Slider, ...) are separate files: Element_<Name>.lua
-
-	Edit this file to change how the window looks or behaves.
-	Edit Element_<Name>.lua to change how one control looks or behaves.
-	Not compiled or run by its author. Test it in your executor first.
-]]
-
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local HttpService = game:GetService("HttpService")
 local TextService = game:GetService("TextService")
 
--- Roblox image id of the Crow Hub logo (override per window with Logo = <id> in CreateWindow)
 local DEFAULT_LOGO = 137752722964814
 
 local Crow = { Version = "0.3.0", Flags = {}, _elements = {} }
@@ -32,10 +16,6 @@ function Crow:RegisterElement(name, builder)
 	Crow._elements[name] = builder
 end
 
----------------------------------------------------------------------------
--- Styles. Every color inside a style must be different from the others in
--- the same style, because live switching recolors by matching colors.
----------------------------------------------------------------------------
 local THEME_KEYS = {
 	"Background", "Topbar", "Sidebar", "Element", "ElementHover",
 	"Accent", "Text", "SubText", "Stroke", "Error",
@@ -112,9 +92,6 @@ local function colorKey(c)
 	return string.format("%d,%d,%d", math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5))
 end
 
----------------------------------------------------------------------------
--- Helpers
----------------------------------------------------------------------------
 local function tween(obj, props, duration, style, direction)
 	duration = duration or 0.2
 	if duration <= 0 then
@@ -191,9 +168,6 @@ local function colorProps(inst)
 	return PROPS_FRAME
 end
 
----------------------------------------------------------------------------
--- Window
----------------------------------------------------------------------------
 function Crow:CreateWindow(settings)
 	settings = settings or {}
 	local T, themeName = resolveTheme(settings.Theme)
@@ -208,13 +182,11 @@ function Crow:CreateWindow(settings)
 		return c
 	end
 
-	-- optional pieces run guarded: if one fails on a weak executor the window still opens
 	local function safely(label, fn)
 		local ok, err = pcall(fn)
 		if not ok then warn("[Crow Hub] " .. label .. " failed: " .. tostring(err)) end
 	end
 
-	-- config -------------------------------------------------------------
 	local cfg = settings.ConfigurationSaving or {}
 	local folder = cfg.FolderName or "CrowHub"
 	local cfgPath
@@ -266,7 +238,6 @@ function Crow:CreateWindow(settings)
 		end)
 	end
 
-	-- gui root -----------------------------------------------------------
 	local gui = create("ScreenGui", {
 		Name = settings.GuiName or "CrowHubGui", ResetOnSpawn = false,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 999, IgnoreGuiInset = true,
@@ -290,7 +261,6 @@ function Crow:CreateWindow(settings)
 		gui:Destroy()
 	end
 
-	-- intro splash: black text fading in on a light backdrop, then out -----
 	safely("intro", function()
 		local intro = settings.Intro
 		if intro == nil or intro == true then intro = {} end
@@ -326,7 +296,6 @@ function Crow:CreateWindow(settings)
 		end
 	end)
 
-	-- notifications ------------------------------------------------------
 	local notifyHolder = create("Frame", {
 		AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -16, 1, -16),
 		Size = UDim2.new(0, 300, 1, -32), BackgroundTransparency = 1, Parent = gui,
@@ -384,7 +353,6 @@ function Crow:CreateWindow(settings)
 		end)
 	end
 
-	-- key system ---------------------------------------------------------
 	local ks = settings.KeySettings
 	if type(ks) == "table" and type(ks.Key) == "table" and #ks.Key > 0 then
 		local function valid(k)
@@ -459,7 +427,6 @@ function Crow:CreateWindow(settings)
 		end
 	end
 
-	-- main window --------------------------------------------------------
 	local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
 	local W = math.max(380, math.min(settings.Width or 600, vp.X - 20))
 	local H = math.max(260, math.min(settings.Height or 400, vp.Y - 20))
@@ -474,7 +441,6 @@ function Crow:CreateWindow(settings)
 	corner(main, 12)
 	stroke(main, T.Stroke, 0.2)
 
-	-- animated white dots behind the content (shown by themes with Dots = true)
 	local dotLayer = create("CanvasGroup", {
 		Name = "Dots", Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1,
 		GroupTransparency = T.Dots and 0 or 1, Parent = main,
@@ -495,7 +461,7 @@ function Crow:CreateWindow(settings)
 			rng:NextNumber(0, 2)), { BackgroundTransparency = rng:NextNumber(0.05, 0.25) }):Play()
 		task.spawn(function()
 			local startY = dot.Position.Y.Scale
-			local speed = rng:NextNumber(0.018, 0.05) -- fraction of the window height per second
+			local speed = rng:NextNumber(0.018, 0.05)
 			local drift = rng:NextNumber(-0.04, 0.04)
 			local first = true
 			while not destroyed and dot.Parent do
@@ -545,7 +511,7 @@ function Crow:CreateWindow(settings)
 		Font = Enum.Font.GothamBold, TextSize = 17, TextColor3 = T.Text,
 		TextXAlignment = Enum.TextXAlignment.Left, Text = settings.Name or "Crow Hub", Parent = topbar,
 	})
-	-- gentle pulse on the accent dot
+
 	TweenService:Create(dot, TweenInfo.new(1.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
 		{ BackgroundTransparency = 0.55 }):Play()
 
@@ -581,7 +547,6 @@ function Crow:CreateWindow(settings)
 	local closeBtn = topButton("×", -10)
 	local minBtn = topButton("–", -44)
 
-	-- dragging the window by the topbar
 	do
 		local dragging, dragStart, startPos = false, nil, nil
 		topbar.InputBegan:Connect(function(input)
@@ -603,7 +568,6 @@ function Crow:CreateWindow(settings)
 		end)
 	end
 
-	-- top tab bar ---------------------------------------------------------
 	local TAB_PAD, TAB_GAP = 10, 4
 	local tabBar = create("Frame", {
 		Position = UDim2.new(0, 0, 0, TOP), Size = UDim2.new(1, 0, 0, BAR),
@@ -637,7 +601,6 @@ function Crow:CreateWindow(settings)
 		BackgroundTransparency = 1, ClipsDescendants = true, Parent = main,
 	})
 
-	-- visibility / minimize / close / launcher
 	local minimized = false
 	function Window:SetVisibility(v)
 		v = v and true or false
@@ -687,7 +650,6 @@ function Crow:CreateWindow(settings)
 		Window:Toggle()
 	end)
 
-	-- shared drag helper (sliders, color picker)
 	local function bindDrag(hit, onPos)
 		local dragging = false
 		hit.InputBegan:Connect(function(input)
@@ -704,7 +666,139 @@ function Crow:CreateWindow(settings)
 		end)
 	end
 
-	-- live style switching ------------------------------------------------
+	local pins = {}
+	local pinCount = 0
+
+	local function closeFloating(box, scale)
+		tween(box, { GroupTransparency = 1 }, 0.2)
+		tween(scale, { Scale = 0.9 }, 0.2)
+		task.delay(0.22, function() box:Destroy() end)
+	end
+
+	function Window:PinToggle(toggle, name)
+		if pins[toggle] then return end
+		name = tostring(name or "Toggle")
+		local textW = TextService:GetTextSize(name, 13, Enum.Font.GothamMedium, Vector2.new(300, 30)).X
+		local width = math.clamp(math.ceil(textW) + 112, 150, 300)
+		pinCount = pinCount + 1
+		local box = create("CanvasGroup", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, ((pinCount - 1) % 4) * 26, 0, 70 + ((pinCount - 1) % 6) * 48),
+			Size = UDim2.fromOffset(width, 40), BackgroundColor3 = T.Element, GroupTransparency = 1, ZIndex = 60,
+			Parent = gui,
+		})
+		corner(box, 10)
+		stroke(box, T.Stroke, 0.3)
+		local scale = create("UIScale", { Scale = 0.9, Parent = box })
+		create("TextLabel", {
+			Position = UDim2.new(0, 12, 0, 0), Size = UDim2.new(1, -86, 1, 0), BackgroundTransparency = 1,
+			Font = Enum.Font.GothamMedium, TextSize = 13, TextColor3 = T.Text, TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd, Text = name, Parent = box,
+		})
+		local sw = create("Frame", {
+			AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -34, 0.5, 0), Size = UDim2.fromOffset(40, 20),
+			BackgroundColor3 = T.Stroke, Parent = box,
+		})
+		corner(sw, 10)
+		local knob = create("Frame", {
+			AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 3, 0.5, 0), Size = UDim2.fromOffset(14, 14),
+			BackgroundColor3 = Color3.new(1, 1, 1), Parent = sw,
+		})
+		corner(knob, 7)
+		local closeBtn = create("TextButton", {
+			AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Size = UDim2.fromOffset(20, 20),
+			BackgroundColor3 = T.ElementHover, BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 17,
+			TextColor3 = Color3.new(1, 1, 1), Text = "×", AutoButtonColor = false, Parent = box,
+		})
+		corner(closeBtn, 10)
+		closeBtn.MouseEnter:Connect(function() tween(closeBtn, { BackgroundTransparency = 0 }, 0.15) end)
+		closeBtn.MouseLeave:Connect(function() tween(closeBtn, { BackgroundTransparency = 1 }, 0.15) end)
+
+		local function render(duration)
+			local on = toggle.CurrentValue
+			tween(sw, { BackgroundColor3 = on and T.Accent or T.Stroke }, duration)
+			tween(knob, { Position = on and UDim2.new(0, 23, 0.5, 0) or UDim2.new(0, 3, 0.5, 0) }, duration, Enum.EasingStyle.Back)
+		end
+		render(0)
+		local off = toggle:OnChanged(function() render(0.2) end)
+		pins[toggle] = true
+
+		local dragging, moved, dragStart, startPos = false, false, nil, nil
+		box.InputBegan:Connect(function(input)
+			if isPress(input) and not dragging then
+				dragging, moved = true, false
+				dragStart = input.Position
+				startPos = box.Position
+			end
+		end)
+		connect(UserInputService.InputEnded, function(input)
+			if dragging and isPress(input) then
+				dragging = false
+				if not moved then toggle:Set(not toggle.CurrentValue) end
+			end
+		end)
+		connect(UserInputService.InputChanged, function(input)
+			if dragging and isMove(input) then
+				local d = input.Position - dragStart
+				if d.Magnitude > 5 then moved = true end
+				if moved then
+					box.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+				end
+			end
+		end)
+		closeBtn.MouseButton1Click:Connect(function()
+			pins[toggle] = nil
+			off()
+			closeFloating(box, scale)
+		end)
+
+		tween(box, { GroupTransparency = 0 }, 0.3, Enum.EasingStyle.Sine)
+		tween(scale, { Scale = 1 }, 0.35, Enum.EasingStyle.Back)
+	end
+
+	function Window:AskPin(toggle, name)
+		if pins[toggle] then
+			Window:Notify({ Title = tostring(name or "Toggle"), Content = "Already on your screen", Duration = 2.5 })
+			return
+		end
+		if Window._popup and Window._popup.Parent then return end
+		local pop = create("CanvasGroup", {
+			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0), Size = UDim2.fromOffset(310, 134),
+			BackgroundColor3 = T.Background, GroupTransparency = 1, ZIndex = 80, Parent = gui,
+		})
+		Window._popup = pop
+		corner(pop, 12)
+		stroke(pop, T.Accent, 0.3)
+		local scale = create("UIScale", { Scale = 0.9, Parent = pop })
+		create("TextLabel", {
+			Position = UDim2.new(0, 16, 0, 14), Size = UDim2.new(1, -32, 0, 50), BackgroundTransparency = 1,
+			Font = Enum.Font.GothamBold, TextSize = 15, TextColor3 = T.Text, TextWrapped = true,
+			Text = "Do you want to display this toggle on your screen", Parent = pop,
+		})
+		local function button(text, x, bg, fg)
+			local b = create("TextButton", {
+				Position = UDim2.new(x, x == 0 and 16 or 6, 0, 84), Size = UDim2.new(0.5, -22, 0, 34),
+				BackgroundColor3 = bg, Font = Enum.Font.GothamBold, TextSize = 14, TextColor3 = fg, Text = text,
+				AutoButtonColor = false, Parent = pop,
+			})
+			corner(b, 8)
+			local bs = create("UIScale", { Scale = 1, Parent = b })
+			b.MouseEnter:Connect(function() tween(bs, { Scale = 1.05 }, 0.15, Enum.EasingStyle.Back) end)
+			b.MouseLeave:Connect(function() tween(bs, { Scale = 1 }, 0.15) end)
+			return b
+		end
+		local yes = button("Yes", 0, T.Accent, T.Background)
+		local no = button("No", 0.5, T.Element, T.Text)
+		local function close() closeFloating(pop, scale) end
+		yes.MouseButton1Click:Connect(function()
+			close()
+			Window:PinToggle(toggle, name)
+		end)
+		no.MouseButton1Click:Connect(close)
+		tween(pop, { GroupTransparency = 0 }, 0.25, Enum.EasingStyle.Sine)
+		tween(scale, { Scale = 1 }, 0.3, Enum.EasingStyle.Back)
+	end
+
 	local switching = false
 	local refreshCards = function() end
 
@@ -750,13 +844,11 @@ function Crow:CreateWindow(settings)
 		end,
 	}
 
-	-- tabs ----------------------------------------------------------------
 	local order = {}
 	Window.Tabs = order
 	local styleTab
 	local userPicked = false
 
-	-- black divider between your own tabs and the built-in Style / Settings tabs
 	local DIV_W = 2
 	local divider = create("Frame", {
 		Size = UDim2.fromOffset(DIV_W, 20), BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0,
@@ -818,7 +910,6 @@ function Crow:CreateWindow(settings)
 		placeIndicator(tab, prev and 0.35 or 0)
 	end
 
-	-- gives a tab its Create<Element> methods; returns the internal add() helper
 	local function attachElements(Tab, page)
 		local count = 0
 		local function add(class, props)
@@ -860,8 +951,6 @@ function Crow:CreateWindow(settings)
 			if flag then Window.Flags[flag] = obj end
 		end
 
-		-- Tab:CreateXxx(...) is resolved at call time from Crow._elements, so every
-		-- control lives in its own script (Element_<Name>.lua).
 		local ctx = {
 			Window = Window, Tab = Tab, Theme = T, Page = page,
 			add = add, newElement = newElement, titleLabel = titleLabel, headerHit = headerHit,
@@ -962,7 +1051,6 @@ function Crow:CreateWindow(settings)
 		return Tab
 	end
 
-	-- default Style tab ---------------------------------------------------
 	safely("style tab", function()
 		local add
 		styleTab, add = makeTab("Style", nil, true)
@@ -1040,7 +1128,6 @@ function Crow:CreateWindow(settings)
 		refreshCards()
 	end)
 
-	-- default Settings tab ------------------------------------------------
 	local mainScale = create("UIScale", { Scale = 1, Parent = main })
 	safely("settings tab", function()
 		local LocalPlayer = Players.LocalPlayer
@@ -1066,10 +1153,9 @@ function Crow:CreateWindow(settings)
 			})
 		end
 
-		-- hide username (visual only) ------------------------------------
 		local hiding = false
-		local touched = {}      -- text object -> { orig, shown, conn }
-		local humanoids = {}    -- humanoid -> original DisplayName
+		local touched = {}
+		local humanoids = {}
 		local nameList = {}
 
 		local function refreshNames()
@@ -1241,7 +1327,6 @@ function Crow:CreateWindow(settings)
 		applyHide(true)
 		hint("Visual only. Replaces your username and display name with \"Hidden\" on your screen.")
 
-		-- UI size ----------------------------------------------------------
 		local minPct = 60
 		local maxPct = math.floor(math.min(140, 100 * math.min((vp.X - 20) / W, (vp.Y - 20) / H)) / 5) * 5
 		if maxPct < minPct + 5 then maxPct = minPct + 5 end
@@ -1294,7 +1379,6 @@ function Crow:CreateWindow(settings)
 		renderSize(0)
 		mainScale.Scale = Size.CurrentValue / 100
 
-		-- :revert chat command ---------------------------------------------
 		local revertEl = newElement(0)
 		revertEl.AutomaticSize = Enum.AutomaticSize.Y
 		revertEl.Size = UDim2.new(1, 0, 0, 0)
@@ -1329,7 +1413,6 @@ function Crow:CreateWindow(settings)
 		end
 	end)
 
-	-- launcher: a separate small button that opens and closes the window --
 	safely("launcher", function()
 	if settings.Launcher ~= false then
 		launcher = create("TextButton", {
@@ -1412,7 +1495,6 @@ function Crow:CreateWindow(settings)
 	end
 	end)
 
-	-- open animation, then pick a first tab if the script made none
 	tween(main, { GroupTransparency = 0, Size = UDim2.fromOffset(W, H) }, 0.55, Enum.EasingStyle.Back)
 	task.defer(function()
 		if not destroyed and Window.ActiveTab == nil then selectTab(styleTab) end
