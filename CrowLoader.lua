@@ -1,28 +1,8 @@
---!nocheck
---[[
-	Crow Hub loader. Two ways to call it.
-
-	1) One URL per file (pastefy, pastebin, anything that gives each file its own link):
-
-		local Crow = loadstring(game:HttpGet("LOADER_RAW_URL"))()({
-			Core   = "https://pastefy.app/EQcFLKFX/raw",
-			Toggle = "RAW_URL_OF_Element_Toggle",
-			Slider = "RAW_URL_OF_Element_Slider",
-			-- add only the elements you use; the key is the element name
-		})
-
-	2) One folder holding CrowCore.lua and Element_<Name>.lua (GitHub raw, your own server):
-
-		local Crow = loadstring(game:HttpGet("LOADER_RAW_URL"))()("https://host/folder/", { "Toggle", "Slider" })
-		-- omit the second argument to load every element
-]]
-
 local ALL_ELEMENTS = {
 	"Section", "Divider", "Label", "Paragraph", "Button", "Toggle",
 	"Slider", "Input", "Dropdown", "Keybind", "ColorPicker",
 }
 
--- Tries game:HttpGet first, then the executor's request function if it has one.
 local function fetch(url)
 	local ok, body = pcall(function() return game:HttpGet(url) end)
 	if ok and type(body) == "string" and body ~= "" then return body end
