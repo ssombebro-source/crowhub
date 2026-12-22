@@ -144,6 +144,14 @@ local function isMove(input)
 		or input.UserInputType == Enum.UserInputType.Touch
 end
 
+local function textWidth(text, size, font)
+	local ok, v = pcall(function()
+		return TextService:GetTextSize(tostring(text), size, font, Vector2.new(400, 30)).X
+	end)
+	if ok and type(v) == "number" then return v end
+	return #tostring(text) * size * 0.55
+end
+
 local function indexOf(list, value)
 	for i, v in ipairs(list) do
 		if v == value then return i end
@@ -242,11 +250,17 @@ function Crow:CreateWindow(settings)
 		Name = settings.GuiName or "CrowHubGui", ResetOnSpawn = false,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 999, IgnoreGuiInset = true,
 	})
-	if syn and type(syn.protect_gui) == "function" then pcall(syn.protect_gui, gui) end
+	pcall(function()
+		if syn and type(syn.protect_gui) == "function" then syn.protect_gui(gui) end
+	end)
 	local parented = pcall(function()
 		gui.Parent = (type(gethui) == "function" and gethui()) or game:GetService("CoreGui")
 	end)
-	if not parented or not gui.Parent then
+	local seen = false
+	if parented and gui.Parent then
+		pcall(function() seen = gui:IsDescendantOf(game) end)
+	end
+	if not seen then
 		gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 	end
 	for _, other in ipairs(gui.Parent:GetChildren()) do
@@ -678,7 +692,7 @@ function Crow:CreateWindow(settings)
 	function Window:PinToggle(toggle, name)
 		if pins[toggle] then return end
 		name = tostring(name or "Toggle")
-		local textW = TextService:GetTextSize(name, 13, Enum.Font.GothamMedium, Vector2.new(300, 30)).X
+		local textW = textWidth(name, 13, Enum.Font.GothamMedium)
 		local width = math.clamp(math.ceil(textW) + 112, 150, 300)
 		pinCount = pinCount + 1
 		local box = create("CanvasGroup", {
@@ -976,7 +990,7 @@ function Crow:CreateWindow(settings)
 
 	local function makeTab(name, icon, isDefault)
 		local Tab = {}
-		local textW = TextService:GetTextSize(tostring(name), 13, Enum.Font.GothamMedium, Vector2.new(400, 30)).X
+		local textW = textWidth(name, 13, Enum.Font.GothamMedium)
 		local textX = icon and 30 or 0
 		local width = math.ceil(textW) + 28 + (icon and 20 or 0)
 		local button = create("TextButton", {
@@ -1231,8 +1245,9 @@ function Crow:CreateWindow(settings)
 			for _, root in ipairs(roots()) do
 				local okList, all = pcall(function() return root:GetDescendants() end)
 				if okList then
-					for _, obj in ipairs(all) do
+					for i, obj in ipairs(all) do
 						if obj:IsA("TextLabel") or obj:IsA("TextButton") then pcall(handle, obj) end
+						if i % 200 == 0 then task.wait() end
 					end
 				end
 			end
@@ -1282,7 +1297,7 @@ function Crow:CreateWindow(settings)
 		task.spawn(function()
 			while not destroyed do
 				if hiding then pcall(sweep) end
-				task.wait(1.5)
+				task.wait(3)
 			end
 		end)
 		local baseDestroy = Window.Destroy
