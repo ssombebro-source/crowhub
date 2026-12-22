@@ -4,7 +4,8 @@ local ALL_ELEMENTS = {
 }
 
 local function fetch(url)
-	local ok, body = pcall(function() return game:HttpGet(url) end)
+	local ok, body = pcall(function() return game:HttpGet(url, true) end)
+	if not ok then ok, body = pcall(function() return game:HttpGet(url) end) end
 	if ok and type(body) == "string" and body ~= "" then return body end
 	local firstError = body
 
@@ -21,11 +22,15 @@ local function fetch(url)
 end
 
 local function run(url)
-	local fn, err = loadstring(fetch(url), "=" .. url)
+	local fn, err = loadstring(fetch(url))
 	if not fn then
 		error("Crow Hub loader: syntax error in " .. url .. ": " .. tostring(err), 3)
 	end
-	return fn()
+	local ok, result = pcall(fn)
+	if not ok then
+		error("Crow Hub loader: error while running " .. url .. ": " .. tostring(result), 3)
+	end
+	return result
 end
 
 return function(source, elements)
