@@ -693,7 +693,7 @@ function Crow:CreateWindow(settings)
 		if pins[toggle] then return end
 		name = tostring(name or "Toggle")
 		local textW = textWidth(name, 13, Enum.Font.GothamMedium)
-		local width = math.clamp(math.ceil(textW) + 112, 150, 300)
+		local width = math.clamp(math.ceil(textW) + 138, 176, 330)
 		pinCount = pinCount + 1
 		local box = create("CanvasGroup", {
 			AnchorPoint = Vector2.new(0.5, 0.5),
@@ -705,7 +705,7 @@ function Crow:CreateWindow(settings)
 		stroke(box, T.Stroke, 0.3)
 		local scale = create("UIScale", { Scale = 0.9, Parent = box })
 		create("TextLabel", {
-			Position = UDim2.new(0, 12, 0, 0), Size = UDim2.new(1, -86, 1, 0), BackgroundTransparency = 1,
+			Position = UDim2.new(0, 38, 0, 0), Size = UDim2.new(1, -112, 1, 0), BackgroundTransparency = 1,
 			Font = Enum.Font.GothamMedium, TextSize = 13, TextColor3 = T.Text, TextXAlignment = Enum.TextXAlignment.Left,
 			TextTruncate = Enum.TextTruncate.AtEnd, Text = name, Parent = box,
 		})
@@ -738,6 +738,43 @@ function Crow:CreateWindow(settings)
 		pins[toggle] = true
 
 		local dragging, moved, dragStart, startPos = false, false, nil, nil
+
+		local locked = false
+		local lockBtn = create("TextButton", {
+			AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 8, 0.5, 0), Size = UDim2.fromOffset(22, 22),
+			BackgroundColor3 = T.ElementHover, BackgroundTransparency = 1, Text = "", AutoButtonColor = false, Parent = box,
+		})
+		corner(lockBtn, 6)
+		local lockBody = create("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(11, 15), Size = UDim2.fromOffset(12, 9),
+			BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Parent = lockBtn,
+		})
+		corner(lockBody, 2)
+		local shackle = create("Frame", {
+			AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromOffset(14, 7), Size = UDim2.fromOffset(8, 9),
+			Rotation = 25, BackgroundTransparency = 1, BorderSizePixel = 0, Parent = lockBtn,
+		})
+		corner(shackle, 4)
+		local shackleStroke = create("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 2, Parent = shackle })
+		local function renderLock(duration)
+			if locked then
+				tween(shackle, { Position = UDim2.fromOffset(11, 11), Rotation = 0 }, duration, Enum.EasingStyle.Back)
+			else
+				tween(shackle, { Position = UDim2.fromOffset(14, 7), Rotation = 25 }, duration, Enum.EasingStyle.Back)
+			end
+			local tint = locked and T.Accent or Color3.new(1, 1, 1)
+			tween(lockBody, { BackgroundColor3 = tint }, duration)
+			tween(shackleStroke, { Color = tint }, duration)
+		end
+		renderLock(0)
+		lockBtn.MouseEnter:Connect(function() tween(lockBtn, { BackgroundTransparency = 0 }, 0.15) end)
+		lockBtn.MouseLeave:Connect(function() tween(lockBtn, { BackgroundTransparency = 1 }, 0.15) end)
+		lockBtn.MouseButton1Click:Connect(function()
+			locked = not locked
+			dragging = false
+			renderLock(0.25)
+		end)
+
 		box.InputBegan:Connect(function(input)
 			if isPress(input) and not dragging then
 				dragging, moved = true, false
@@ -755,7 +792,7 @@ function Crow:CreateWindow(settings)
 			if dragging and isMove(input) then
 				local d = input.Position - dragStart
 				if d.Magnitude > 5 then moved = true end
-				if moved then
+				if moved and not locked then
 					box.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
 				end
 			end
